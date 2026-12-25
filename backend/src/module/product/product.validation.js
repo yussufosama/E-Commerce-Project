@@ -17,8 +17,14 @@ export function parseProductQuery(query) {
     return null;
   }
 
+  const q = query.q === undefined ? '' : query.q;
+  const sort = query.sort === undefined ? 'newest' : query.sort;
+  const stock = query.stock === undefined ? '' : query.stock;
+  const parsePrice = value => value === undefined ? undefined : typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) <= 1000000000 ? Number(value) : null;
+  const min = parsePrice(query.min), max = parsePrice(query.max);
+  if (typeof q !== 'string' || q.length > 80 || !['newest', 'oldest', 'price-asc', 'price-desc', 'name-asc', 'name-desc'].includes(sort) || !['', 'in', 'out'].includes(stock) || min === null || max === null || (min !== undefined && max !== undefined && min > max)) return null;
   // Only validated scalar values can reach the database query.
-  return { page, limit, category };
+  return { page, limit, category, q: q.trim(), sort, stock, min, max };
 }
 
 export function isValidProductSlug(slug) {

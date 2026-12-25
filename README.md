@@ -1,125 +1,94 @@
-# Triple-Seven | Full-Stack E-commerce Platform
+# YOME — Business Website
 
-A streetwear e-commerce project for an Egyptian brand, built with React, Node.js, Express, MongoDB Atlas and Mongoose. Customers can browse products and place cash-on-delivery orders; staff can manage the catalog, inventory, orders and sales reports.
+Bold Egyptian streetwear for creative minds, aimed at ages 18–28. A responsive React storefront with the owner's red Arabic/English YOME logo, a collection layout inspired by SN2 Studios, and an Express/MongoDB commerce API.
 
-**Author:** Youssef Osama  
-**Status:** In development. Bosta shipment booking, visitor tracking and production deployment are not complete.
+**Status:** In development. The design preview uses illustrative products and prices. Real merchandise, shipping, email delivery and production checkout still need store configuration.
 
-## Features
+## Quick design preview
 
-- Responsive storefront with product details, size and colour variants, and a persistent customer cart.
-- Registration, email verification, password recovery and SMTP email delivery (configured locally with Brevo).
-- Cash-on-delivery checkout with server-calculated totals and a configurable shipping fee in EGP.
-- MongoDB transactions for stock updates and order creation, with idempotency keys to prevent duplicate orders on retries.
-- Admin-only dashboard for product details, image URLs, prices, inventory and order fulfilment.
-- Sales analytics for 7, 30 or 90 days, previous-period comparisons, daily figures and top products.
-- Bosta setup panel showing configuration readiness. It does **not** book shipments yet.
-
-## Technology and architecture
-
-| Layer | Technology |
-| --- | --- |
-| Frontend | React, Vite, CSS |
-| Backend | Node.js 24+, Express 5, JavaScript ES modules |
-| Database | MongoDB / Atlas, Mongoose |
-| Account email | Nodemailer over SMTP; Brevo used during development |
-| Tests | Node.js test runner and an isolated MongoDB replica set |
-
-```text
-frontend/
-  src/components/        Storefront, account, cart, admin and analytics UI
-  src/api.js             Same-origin API client
-backend/
-  src/config/            Environment, email and proxy configuration
-  src/database/model/    Mongoose schemas
-  src/module/            User, product, cart and order features
-  src/middleware/        Authentication and error handling
-  scripts/               Seed, admin setup and configuration checks
-  test/                  API and business-flow tests
-```
-
-Request flow: **React → Express routes → controllers/services → Mongoose → MongoDB**. Prices, stock and permissions are enforced on the server.
-
-## Run locally
-
-### 1. Install
-
-Install Node.js 24 or later and provide a MongoDB Atlas database or a local MongoDB **replica set**. A standalone MongoDB instance cannot run checkout transactions.
+Install Node.js 24 or later, then:
 
 ```powershell
-git clone https://github.com/yussufosama/E-Commerce-Project.git
-cd E-Commerce-Project
-npm --prefix backend ci
+git clone https://github.com/yussufosama/bussines-website.git
+cd bussines-website
 npm --prefix frontend ci
+npm run preview
+```
+
+Open the Local URL printed by Vite, usually `http://127.0.0.1:5173/`. This mode needs no database. Search, filters, sorting, product details and the browser-local sample bag work. Accounts, payments and order submission are disabled. Preview data never goes to the commerce API.
+
+## Full store
+
+For a store that runs entirely on your PC, install MongoDB (the `mongod` executable), configure account email in `backend/.env`, then run:
+
+```powershell
+npm --prefix frontend ci
+npm --prefix backend ci
+npm run local
+```
+
+This starts a loopback-only MongoDB replica set on port 27018 and the store on `http://127.0.0.1:5000/`. A replica set is needed for account verification, password changes and checkout. Data persists in the ignored `backend/.local-mongo` directory. On the first run, an existing local database configured in `.env.local` is copied without changing its original data, preserving accounts and verification links. Later starts reuse the new local data. Stop with Ctrl+C.
+
+After registering and verifying your own account, grant it admin access with:
+
+```powershell
+npm --prefix backend run make-admin:local -- your-email@example.com
+```
+
+Sign in and open `http://127.0.0.1:5000/#admin`. Passwords remain private; this command only promotes an already verified account.
+
+For an externally configured MongoDB database, use the setup below.
+
+```powershell
+npm --prefix backend ci
 Copy-Item backend/.env.example backend/.env
 ```
 
-### 2. Configure the backend
-
-Edit `backend/.env` privately:
-
-| Setting | Purpose |
-| --- | --- |
-| `MONGODB_URI` | Your database connection URI, including the database name |
-| `APP_ORIGIN` | `http://127.0.0.1:5000` for this local setup |
-| `SHIPPING_FEE_PIASTRES` | Your chosen shipping fee; `5000` means EGP 50 (example only) |
-| `SMTP_HOST`, `SMTP_PORT` | Your email provider's SMTP server and port |
-| `SMTP_USER`, `SMTP_PASSWORD` | Private SMTP credentials |
-| `MAIL_FROM` | A sender authorized by your email provider |
-
-Real SMTP delivery is needed to verify accounts and sign in. This repository includes no shared admin credentials, production secrets or email verification bypass.
+Edit `backend/.env` privately. Configure a MongoDB Atlas database or a local MongoDB **replica set**, `APP_ORIGIN=http://127.0.0.1:5000`, your shipping fee in integer piastres, and an SMTP provider for account verification and recovery. Checkout transactions require a replica set; a standalone MongoDB server is insufficient.
 
 ```powershell
 npm --prefix backend run check:email
 npm run dev
 ```
 
-Open **http://127.0.0.1:5000/**. The root development command builds React and starts the backend. After frontend edits, run `npm run build` and refresh. Do not open the HTML file directly.
-
-### 3. Create your admin account
-
-Register on the website, request a verification email, and complete verification. Then run:
+Open `http://127.0.0.1:5000/`. This command builds React and starts the backend. After frontend edits, run `npm run build` and refresh. Register and verify your own account, then promote it to admin with:
 
 ```powershell
 npm --prefix backend run make-admin -- your-email@example.com
 ```
 
-Sign in with your own password and open `http://127.0.0.1:5000/#admin`.
+Optional sample inventory: `npm --prefix backend run seed`. Replace it with the store's actual products before selling.
 
-Optional: populate your own development database with sample products using `npm --prefix backend run seed`.
+## Features
 
-## Testing
+- Responsive collection, literal-text search, category/stock/price filters, six sort options and pagination.
+- Size and colour variants, verified customer accounts, account recovery and persistent carts.
+- Cash-on-delivery checkout with server-calculated EGP totals, transactional stock updates and idempotent retries.
+- Admin product/inventory/order management and sales reports.
+- Visual website editor with section ordering/visibility, colours, fonts, layout controls, text and photos; separate saved drafts and publishing.
+- PC uploads for website and product photographs (JPG/PNG/WebP, up to 5 MB per image), stored in MongoDB.
+- Bosta configuration readiness panel; shipment booking is not implemented.
+
+## Structure
+
+| Directory | Purpose |
+| --- | --- |
+| `frontend/src/` | React storefront, account, bag, orders and admin UI |
+| `frontend/public/assets/` | Supplied YOME logo and generated concept imagery |
+| `backend/src/` | Express routes, services, validation and Mongoose models |
+| `backend/scripts/` | Test runner, seeding, admin and configuration tools |
+| `backend/test/` | API and business-flow integration tests |
+
+The frontend production build goes to `backend/frontend-dist`, which Express serves. Private environment files, dependencies and generated build output are excluded from Git.
+
+## Verification
 
 ```powershell
 npm test
 ```
 
-The runner starts an isolated local MongoDB replica set and uses randomly named test databases. Install the `mongod` binary on PATH, set `MONGOD_BINARY` to its executable path, or provide `TEST_MONGODB_URI` pointing to a dedicated test replica set.
+The root command builds React and runs the backend suite against an isolated MongoDB replica set. Install `mongod` on PATH, set `MONGOD_BINARY` to its executable, or supply `TEST_MONGODB_URI` for a dedicated test replica set. The last verified run passed **51 tests**, including editor permissions, draft/publish isolation, conflicting saves and upload validation. The live database and real email/shipping providers require separate acceptance testing.
 
-The most recent verified run passed **43 tests**, covering access control, account flows, checkout retries, concurrent stock updates, cancellation, analytics, configuration privacy and other API behaviours. The React production build also passed. These checks do not constitute a production security audit.
+Accounts use hashed passwords, HttpOnly sessions, verified email and server-enforced roles. Prices, stock and permissions remain authoritative on the backend. Online payments, visitor analytics, courier booking and returns are future work.
 
-## Security measures
-
-- Scrypt password hashing and server-side sessions with HttpOnly, SameSite cookies; Secure cookies in production.
-- Verified email required for login; current database roles checked for admin access.
-- Input validation, authentication rate limits, browser request protections and security headers.
-- Backend-only provider credentials; local environment files excluded from Git.
-
-## Analytics definitions
-
-Reports use order creation dates in UTC, including the current partial day, and exclude cancelled orders. Product sales and average order value exclude shipping and include unpaid orders. Collected payments include shipping for paid orders created in the selected period; they are not a report of cash receipt dates. Traffic sources, sessions and conversion rates are not tracked yet.
-
-## Remaining work
-
-- Complete Bosta shipment creation, tracking and pickup workflows, then validate against a configured business account.
-- Choose and configure the actual shipping fee and replace sample products with real inventory.
-- Complete live checkout acceptance testing, production hosting, HTTPS, branded sender authentication and store policies.
-- Add online payment processing and visitor analytics if required; neither is implemented today.
-
-## CV / portfolio description
-
-> Developed a full-stack streetwear e-commerce project using React, Node.js, Express and MongoDB. Implemented verified customer accounts, cash-on-delivery checkout, transactional inventory updates, role-based administration and sales analytics. Validated key workflows with 43 automated tests. Bosta integration and deployment remain in progress.
-
-Built as a learning and portfolio project, using Codex as a development assistant for implementation, troubleshooting and code explanations. Editorial imagery includes AI-generated assets; see [asset notes](frontend/ASSETS.md).
-
-Further documentation: [backend](backend/README.md), [frontend](frontend/README.md), [launch checklist](backend/docs/launch.md).
+See [brand direction](BRAND.md), [frontend setup](frontend/README.md), [asset notes](frontend/ASSETS.md), [backend API](backend/README.md), [launch requirements](backend/docs/launch.md) and [Hostinger deployment preparation](deploy/README.md).

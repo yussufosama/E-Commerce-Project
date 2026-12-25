@@ -6,3 +6,4 @@ frontend-dist/
 coverage/
 *.log
 .test-mongo/
+.local-mongo/

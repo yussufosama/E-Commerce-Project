@@ -11,7 +11,7 @@ function comparison(current, previous) {
   return `${change > 0 ? "+" : ""}${change.toFixed(1)}% vs previous period`;
 }
 
-export function Analytics() {
+export function Analytics({ openVisitors }) {
   const [days, setDays] = useState("30");
   const [revision, refresh] = useState(0);
   const { data, error, loading } = useResource(
@@ -162,10 +162,9 @@ export function Analytics() {
           <article className="order-panel">
             <h3>VISITOR ANALYTICS</h3>
             <p>
-              Sessions, traffic sources and conversion rate are not tracked yet.
-              These metrics will need storefront analytics tracking before they
-              can be shown.
+              See anonymous visits, active visitors, popular pages and traffic sources in the Visitors dashboard.
             </p>
+            <button onClick={openVisitors}>View visitors ↗</button>
           </article>
         </>
       )}

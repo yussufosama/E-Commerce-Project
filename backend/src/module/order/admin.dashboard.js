@@ -3,11 +3,13 @@ import { requireAuth, requireRole } from '../../middleware/auth.middleware.js';
 import { Product } from '../../database/model/product.model.js';
 import { Order } from '../../database/model/order.model.js';
 import { adminAnalytics } from './admin.analytics.js';
+import { adminVisitors } from '../visitor/visitor.routes.js';
 
 export function adminDashboardRoutes() {
   const router = Router();
   router.use(requireAuth, requireRole('admin'));
   router.get('/analytics', adminAnalytics);
+  router.get('/visitors', adminVisitors);
   router.get('/shipping', (_req, res) => {
     const fee = process.env.SHIPPING_FEE_PIASTRES;
     res.json({ keyConfigured: Boolean(process.env.BOSTA_API_KEY?.trim()), pickupConfigured: Boolean(process.env.BOSTA_PICKUP_LOCATION_ID?.trim()), shippingConfigured: Boolean(fee?.trim()) && Number.isSafeInteger(Number(fee)) && Number(fee) >= 0 && Number(fee) <= 1000000 });

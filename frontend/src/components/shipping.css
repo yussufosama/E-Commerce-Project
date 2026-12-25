@@ -1,0 +1,22 @@
+.shipping-page { display: grid; gap: 24px; }
+.shipping-page .order-panel { margin: 0; }
+.shipping-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.shipping-title h3 { margin-top: 4px; }
+.shipping-setup { margin: 24px 0; padding: 24px; border: 1px solid var(--line, #d2d2cf); }
+.shipping-setup ol { padding-left: 22px; line-height: 1.8; }
+.shipping-page code { font-size: .9em; word-break: break-word; }
+.shipping-empty { padding: 40px; }
+.shipping-key { max-width: 700px; margin: 24px 0; }
+.shipping-booking { margin-top: 24px; }
+.shipping-booking fieldset { border: 0; padding: 0; display: grid; gap: 18px; min-width: 0; }
+.shipping-booking select, .shipping-booking textarea { width: 100%; min-width: 0; }
+.shipping-booking textarea { min-height: 90px; padding: 14px; background: transparent; border: 1px solid var(--line, #d2d2cf); font: inherit; resize: vertical; }
+.shipment-status, .shipment-review, .shipment-estimate { margin-top: 20px; padding: 22px; border: 1px solid var(--line, #d2d2cf); }
+.shipment-review { background: #f5f1e9; }
+.shipment-status p, .shipment-review p { overflow-wrap: anywhere; }
+.shipping-page .button-row { align-items: center; gap: 14px; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .shipping-title { flex-direction: column; }
+  .shipping-setup, .shipment-review, .shipment-estimate, .shipment-status { padding: 16px; }
+  .shipping-page .button-row > * { width: 100%; text-align: center; }
+}

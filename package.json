@@ -1,5 +1,5 @@
 {
-  "name": "triple-seven",
+  "name": "yome",
   "private": true,
   "scripts": {
     "build": "npm --prefix frontend run build",
@@ -7,9 +7,14 @@
     "prestart": "npm run build",
     "pretest": "npm run build",
     "dev:frontend": "npm --prefix frontend run dev",
+    "preview": "npm --prefix frontend run preview",
+    "prelocal": "npm run build",
+    "local": "npm --prefix backend run local",
     "dev": "npm --prefix backend run dev",
     "start": "npm --prefix backend start",
     "test": "npm --prefix backend test",
     "check:launch": "npm --prefix backend run check:launch"
   }
 }
+
+

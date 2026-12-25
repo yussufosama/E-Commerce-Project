@@ -1,131 +1,51 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
+import { brand, previewMode } from "./brand.js";
 import { Account } from "./components/Account.jsx";
-import { Catalog, Product } from "./components/Catalog.jsx";
+import { ProductPage } from "./components/Catalog.jsx";
 import { Bag } from "./components/Bag.jsx";
-import { Orders } from "./components/Orders.jsx";
+import { Orders, OrderConfirmation } from "./components/Orders.jsx";
+import { loadCheckoutAttempt, clearCheckoutAttempt } from './checkout-attempt.js';
 import { Admin } from "./components/Admin.jsx";
+import { Icon, Star } from "./components/Icons.jsx";
+import { PreviewAccount, PreviewBag } from "./components/Preview.jsx";
+import { Modal } from "./components/Shared.jsx";
+import { SiteTheme, Wordmark, Announcement, Homepage, Footer } from './components/SiteContent.jsx';
+import { SitePreview } from './components/SitePreview.jsx';
+import { defaultSiteSettings, normalizeSiteSettings } from '../../shared/site-settings.js';
+import { HelpPage } from './components/Trust.jsx';
+import { WishlistProvider, Wishlist, WishlistLink } from './components/Wishlist.jsx';
+import { useVisitorTracking } from './visitor-tracking.js';
 
 const viewFromHash = () =>
-  ["bag", "orders", "admin"].includes(location.hash.slice(1))
+  /^#(?:product|order)\//.test(location.hash) || ["bag", "orders", "admin", "wishlist", "help"].includes(location.hash.slice(1))
     ? location.hash.slice(1)
     : "shop";
-function Hero() {
-  return (
-    <>
-      <section className="hero" aria-label="Triple-Seven editorial">
-        <img
-          className="hero-photo"
-          src="/assets/editorial-hero.png"
-          alt="Editorial concept: front and back of an oversized black streetwear outfit"
-          fetchPriority="high"
-        />
-        <div className="hero-topline micro">
-          <span>EGYPT / INDEPENDENT STREETWEAR</span>
-          <span>COLLECTION 001 — GENESIS</span>
-        </div>
-        <div className="hero-title">
-          <span className="micro">MAKE YOUR OWN LUCK.</span>
-          <h1>
-            ROLL
-            <br />
-            FOR IT<span className="period">.</span>
-          </h1>
-        </div>
-        <span className="hero-caption micro">EDITORIAL CONCEPT / 001</span>
-      </section>
-      <div className="hero-bottom">
-        <p>
-          LUCK ISN’T SOMETHING YOU WAIT FOR.
-          <br />
-          IT’S SOMETHING YOU ROLL FOR.
-        </p>
-        <a className="primary" href="#collection">
-          EXPLORE THE DROP <span>↗</span>
-        </a>
-      </div>
-      <div className="ticker" aria-hidden="true">
-        <div>
-          {Array.from({ length: 6 }, (_, i) => (
-            <span key={i}>
-              TRIPLE SEVEN · 777 <b>✳</b> MAKE YOUR OWN LUCK <b>✳</b>
-            </span>
-          ))}
-        </div>
-      </div>
-    </>
-  );
-}
-function Manifesto() {
-  return (
-    <section id="manifesto" className="manifesto">
-      <div className="manifesto-art">
-        <img
-          src="/assets/triple-seven-black-transparent.png"
-          alt="Triple Seven 777 cube logo"
-          loading="lazy"
-        />
-      </div>
-      <div className="manifesto-copy">
-        <span className="micro">MANIFESTO / 777</span>
-        <h2>
-          WE DON’T BET ON
-          <br />
-          CHANCE. WE BET ON
-          <br />
-          THE GRIND.
-        </h2>
-        <p>
-          TRIPLE SEVEN IS THE UNIFORM FOR THOSE WHO MAKE THEIR OWN LUCK.
-          <br />
-          NO SHORTCUTS. NO WAITING. JUST YOU AND THE NEXT ROLL.
-        </p>
-      </div>
-    </section>
-  );
-}
-function Footer({ openAccount }) {
-  return (
-    <footer className="section-pad" id="no777">
-      <div className="footer-top">
-        <div>
-          <span className="micro">THE NEXT CHAPTER / 777</span>
-          <h2>STAY IN THE LOOP.</h2>
-        </div>
-        <div className="footer-join">
-          <p>Make your next move. Create your Triple-Seven account.</p>
-          <button className="join-button" onClick={openAccount}>
-            JOIN THE ROLL <span>↗</span>
-          </button>
-        </div>
-      </div>
-      <div className="footer-bottom">
-        <span className="wordmark">TRIPLE SEVEN</span>
-        <span className="micro">EGYPT · MAKE YOUR OWN LUCK.</span>
-        <a href="#collection" className="micro">
-          BACK TO THE COLLECTION ↑
-        </a>
-      </div>
-      <p className="footer-fine">
-        © {new Date().getFullYear()} Triple-Seven. Editorial image is a
-        generated concept. Actual product details appear in the collection.
-      </p>
-      <p className="footer-fine">Powered by Youssef Osama</p>
-    </footer>
-  );
+
+export function App(props) {
+  return new URLSearchParams(location.search).get('editorPreview') === '1' ? <SitePreview /> : <WishlistProvider><StoreApp {...props} /></WishlistProvider>;
 }
 
-export function App({ recovery }) {
+function StoreApp({ recovery }) {
+  const [site, setSite] = useState(defaultSiteSettings), [shippingPiastres, setShippingPiastres] = useState(null);
+  useEffect(() => {
+    if (!previewMode) api('/site').then(data => {
+      setSite(normalizeSiteSettings(data.settings));
+      setShippingPiastres(Number.isSafeInteger(data.shippingPiastres) ? data.shippingPiastres : null);
+    }).catch(() => {});
+  }, []);
   const [user, setUser] = useState(null),
     [ready, setReady] = useState(false),
     [cart, setCart] = useState({ items: [] }),
     [view, setView] = useState(viewFromHash),
     [account, setAccount] = useState(recovery?.mode || null),
-    [product, setProduct] = useState(null),
     [notice, setNotice] = useState(""),
-    [menu, setMenu] = useState(false);
-  const intent = useRef(null),
+    [menu, setMenu] = useState(false),
+    [category, setCategory] = useState("");
+  const intent = useRef(loadCheckoutAttempt()),
+    checkoutDraft = useRef(null),
     timer = useRef(null);
+  useVisitorTracking(view, ready && !previewMode && user?.role !== 'admin' && !recovery && !account);
   function notify(message) {
     setNotice(message);
     clearTimeout(timer.current);
@@ -134,12 +54,15 @@ export function App({ recovery }) {
   function onUser(next) {
     setUser(next);
     if (!next) {
-      setCart({ items: [] });
       intent.current = null;
-    } else
-      api("/cart")
-        .then(setCart)
-        .catch((error) => notify(error.message));
+      clearCheckoutAttempt();
+      checkoutDraft.current = null;
+    }
+    api("/cart").then(onCart).catch((error) => notify(error.message));
+  }
+  function onCart(next) {
+    setCart(next);
+    if (next.notice) notify(next.notice);
   }
   useEffect(() => {
     let active = true;
@@ -147,16 +70,14 @@ export function App({ recovery }) {
       .then((data) => {
         if (active) {
           setUser(data.user);
-          api("/cart")
-            .then((cart) => {
-              if (active) setCart(cart);
-            })
-            .catch(() => {});
         }
       })
       .catch(() => {})
-      .finally(() => {
-        if (active) setReady(true);
+      .finally(async () => {
+        if (!active) return;
+        try { const next = await api('/cart'); if (active) onCart(next); }
+        catch (error) { if (active) notify(error.message); }
+        finally { if (active) setReady(true); }
       });
     return () => {
       active = false;
@@ -165,7 +86,12 @@ export function App({ recovery }) {
   }, []);
   useEffect(() => {
     const change = () => {
-      setView(viewFromHash());
+      const next = viewFromHash();
+      setView((previous) => {
+        // Footer and in-page links change the hash directly; start the new page at its top.
+        if (next !== previous && next !== "shop") window.scrollTo({ top: 0 });
+        return next;
+      });
       setMenu(false);
     };
     window.addEventListener("hashchange", change);
@@ -174,9 +100,8 @@ export function App({ recovery }) {
   useEffect(() => {
     if (view !== "shop") return;
     const section = location.hash.slice(1);
-    if (["collection", "manifesto", "no777"].includes(section)) {
+    if (["collection", "lookbook", "about", "community"].includes(section))
       document.getElementById(section)?.scrollIntoView();
-    }
   }, [view]);
   function navigate(next) {
     setMenu(false);
@@ -184,63 +109,124 @@ export function App({ recovery }) {
     setView(next);
     if (next !== "shop") window.scrollTo({ top: 0 });
   }
+  function chooseCategory(next) {
+    setCategory(next);
+    navigate("shop");
+    requestAnimationFrame(() =>
+      document.getElementById("collection")?.scrollIntoView(),
+    );
+  }
   const count = cart.items.reduce((sum, item) => sum + item.quantity, 0);
   return (
-    <>
-      <a className="skip" href="#main">
+    <SiteTheme settings={site} admin={view === "admin"} shippingPiastres={shippingPiastres}>
+      <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); }}>
         Skip to content
       </a>
+      <Announcement preview={previewMode} />
       <header className="site-header">
-        <a className="wordmark" href="#" onClick={() => setView("shop")}>
-          TRIPLE SEVEN
-        </a>
-        <nav aria-label="Main navigation" className={menu ? "open" : ""}>
-          <a href="#collection">COLLECTION</a>
-          <a href="#manifesto">MANIFESTO</a>
-          <a href="#no777">NO. 777</a>
+        <div className="header-left">
           <button
-            className="mobile-account"
-            onClick={() => {
-              setMenu(false);
-              setAccount("login");
-            }}
-          >
-            {user ? "ACCOUNT" : "SIGN IN"}
-          </button>
-          <button onClick={() => navigate("orders")}>ORDERS</button>
-          {user?.role === "admin" && (
-            <button onClick={() => navigate("admin")}>ADMIN</button>
-          )}
-        </nav>
-        <div className="header-actions">
-          <button className="account-link" onClick={() => setAccount("login")}>
-            {user ? "ACCOUNT" : "SIGN IN"}
-          </button>
-          <button className="bag-link" onClick={() => navigate("bag")}>
-            BAG <span>({String(count).padStart(2, "0")})</span>
-          </button>
-          <button
-            className="mobile-menu"
+            className="menu-toggle"
             aria-expanded={menu}
-            aria-label="Toggle navigation"
-            onClick={() => setMenu(!menu)}
+            aria-controls="drawer-menu"
+            aria-label="Open navigation"
+            onClick={() => setMenu(true)}
           >
-            {menu ? "CLOSE" : "MENU"}
+            <Icon name="menu" size={21} />
+          </button>
+          <span className="header-collection-label">THE COLLECTION</span>
+        </div>
+        <a
+          className="header-logo"
+          href="#"
+          onClick={() => {
+            setView("shop");
+            setMenu(false);
+          }}
+          aria-label="YOME home"
+        >
+          <Wordmark />
+        </a>
+        <div className="header-actions">
+          <span className="region-label">EGYPT / EGP</span>
+          <WishlistLink onClick={() => navigate('wishlist')} />
+          <button
+            className="account-link"
+            aria-label={user ? "My account" : "Sign in"}
+            onClick={() => setAccount("login")}
+          >
+            <Icon name="account" />
+          </button>
+          <button
+            className="bag-link"
+            onClick={() => navigate("bag")}
+            aria-label={`Shopping bag, ${count} items`}
+          >
+            <Icon name="bag" />
+            <span className="bag-count">{count}</span>
           </button>
         </div>
       </header>
-      <main id="main">
-        {view === "shop" ? (
-          <>
-            <Hero />
-            <Catalog onProduct={setProduct} />
-            <Manifesto />
-          </>
+      <main id="main" tabIndex={-1}>
+        {view.startsWith("product/") ? (
+          <ProductPage
+            key={view}
+            slug={view.slice(8)}
+            user={user}
+            cartReady={ready}
+            cart={cart}
+            close={() => navigate("shop")}
+            signIn={() => setAccount("login")}
+            onBag={onCart}
+            onCheckout={() => navigate("bag")}
+            open={piece => navigate("product/" + encodeURIComponent(piece.slug || piece._id))}
+            notify={notify}
+          />
+        ) : view === "shop" ? (
+          <Homepage onProduct={piece => navigate("product/" + encodeURIComponent(piece.slug || piece._id))} category={category} setCategory={setCategory} />
+        ) : view === "wishlist" ? (
+          <Wishlist open={piece => navigate('product/' + encodeURIComponent(piece.slug || piece._id))} goShop={() => navigate('shop')} />
+        ) : view === "help" ? (
+          <HelpPage goShop={() => navigate("shop")} goOrders={() => navigate("orders")} />
         ) : !ready ? (
-          <p className="empty">Loading your account…</p>
+          <p className="empty">Loading your store…</p>
+        ) : previewMode && view === "bag" ? (
+          <PreviewBag onBag={setCart} goShop={() => navigate("shop")} />
+        ) : previewMode ? (
+          <section className="empty">
+            <h1>Just a first look.</h1>
+            <p>
+              This preview lets you explore the design and try the bag. Accounts
+              and orders are available in the full store.
+            </p>
+            <button className="primary" onClick={() => navigate("shop")}>
+              Back to the collection <Icon name="arrow" />
+            </button>
+          </section>
+        ) : view === "bag" ? (
+          <Bag
+            user={user}
+            signIn={() => setAccount("login")}
+            onBag={onCart}
+            intent={intent}
+            draft={checkoutDraft}
+            goShop={() => navigate("shop")}
+            onOrder={(order) => {
+              checkoutDraft.current = null;
+              notify(`Order ${order._id.slice(-8).toUpperCase()} received. Pay on delivery.`);
+              navigate("order/" + order._id);
+            }}
+          />
+        ) : view.startsWith("order/") ? (
+          <OrderConfirmation id={view.slice(6)} guest={!user} goShop={() => navigate('shop')} goOrders={() => navigate('orders')} />
+        ) : view === "orders" ? (
+          <Orders guest={!user} notify={notify} />
         ) : !user ? (
           <section className="empty">
-            <h1>{view === "admin" ? "STAFF ACCESS." : "YOUR NEXT MOVE."}</h1>
+            <span className="micro">YOUR YOME ACCOUNT</span>
+            <h1>
+              {view === "admin" ? "Studio access." : "Make yourself at home."}
+            </h1>
             <p>
               Sign in to view your{" "}
               {view === "bag"
@@ -251,53 +237,94 @@ export function App({ recovery }) {
               .
             </p>
             <button className="primary" onClick={() => setAccount("login")}>
-              SIGN IN ↗
+              Sign in <Icon name="arrow" />
             </button>
           </section>
-        ) : view === "bag" ? (
-          <Bag
-            onBag={setCart}
-            intent={intent}
-            goShop={() => navigate("shop")}
-            onOrder={(order) => {
-              notify(`Order ${order._id.slice(-8)} placed. Pay on delivery.`);
-              navigate("orders");
-            }}
-          />
-        ) : view === "orders" ? (
-          <Orders notify={notify} />
         ) : user.role === "admin" ? (
-          <Admin notify={notify} />
+          <Admin notify={notify} onPublish={setSite} />
         ) : (
           <p className="empty">Admin access required.</p>
         )}
       </main>
       <Footer openAccount={() => setAccount(user ? "login" : "register")} />
-      {account && (
-        <Account
-          key={account}
-          user={user}
-          initialMode={account}
-          recovery={
-            ["reset", "verify-complete"].includes(account) ? recovery : null
-          }
-          close={() => setAccount(null)}
-          onUser={onUser}
-        />
+      {menu && (
+        <Modal title="EXPLORE YOME" close={() => setMenu(false)} drawer>
+          <Wordmark />
+          <nav
+            className="drawer-navigation"
+            id="drawer-menu"
+            aria-label="Main navigation"
+          >
+            <a
+              href="#collection"
+              onClick={() => {
+                setCategory("");
+                setMenu(false);
+              }}
+            >
+              Shop all <Icon name="arrow" />
+            </a>
+            {[
+              ["t-shirts", "T-shirts"],
+              ["hoodies", "Hoodies"],
+              ["pants", "Pants"],
+              ["accessories", "Accessories"],
+            ].map(([value, label]) => (
+              <button key={value} onClick={() => chooseCategory(value)}>
+                {label}
+                <Icon name="arrow" />
+              </button>
+            ))}
+            <a href="#lookbook" onClick={() => setMenu(false)}>
+              Lookbook <Icon name="arrow" />
+            </a>
+            <a href="#about" onClick={() => setMenu(false)}>
+              Our story <Icon name="arrow" />
+            </a>
+            <button onClick={() => navigate("orders")}>
+              My orders <Icon name="arrow" />
+            </button>
+            <button onClick={() => navigate('wishlist')}>My wishlist <span aria-hidden="true">♡</span></button>
+            <button onClick={() => navigate("help")}>
+              Delivery, returns &amp; help <Icon name="arrow" />
+            </button>
+            {user?.role === "admin" && (
+              <button onClick={() => navigate("admin")}>
+                Studio admin <Icon name="arrow" />
+              </button>
+            )}
+            <button
+              onClick={() => {
+                setMenu(false);
+                setAccount("login");
+              }}
+            >
+              {user ? "My account" : "Sign in"}
+              <Icon name="account" />
+            </button>
+          </nav>
+          <p className="drawer-note micro">YOME / WEAR YOUR OWN STORY.</p>
+        </Modal>
       )}
-      {product && (
-        <Product
-          product={product}
-          user={user}
-          close={() => setProduct(null)}
-          signIn={() => setAccount("login")}
-          onBag={setCart}
-          notify={notify}
-        />
-      )}
+      {account &&
+        (previewMode ? (
+          <PreviewAccount close={() => setAccount(null)} />
+        ) : (
+          <Account
+            key={account}
+            user={user}
+            initialMode={account}
+            recovery={
+              ["reset", "verify-complete"].includes(account) ? recovery : null
+            }
+            close={() => setAccount(null)}
+            onUser={onUser}
+          />
+        ))}
       {notice && (
         <div className="toast" role="status">
-          {notice}
+          <Icon name="check" />
+          <span>{notice}</span>
           <button
             onClick={() => setNotice("")}
             aria-label="Dismiss notification"
@@ -306,6 +333,6 @@ export function App({ recovery }) {
           </button>
         </div>
       )}
-    </>
+    </SiteTheme>
   );
 }

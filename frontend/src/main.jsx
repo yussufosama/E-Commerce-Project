@@ -2,7 +2,6 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.jsx";
 import "./styles.css";
-import "@fontsource/anton/latin-400.css";
 
 const fragment = location.hash.slice(1);
 let recovery = null;

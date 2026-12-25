@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 
-const item = new mongoose.Schema({
+export const cartItemSchema = new mongoose.Schema({
   product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
   size: { type: String, required: true },
   color: { type: String, required: true },
@@ -8,6 +8,6 @@ const item = new mongoose.Schema({
 }, { _id: false });
 const schema = new mongoose.Schema({
   user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', unique: true, required: true },
-  items: { type: [item], default: [] },
+  items: { type: [cartItemSchema], default: [] },
 }, { timestamps: true, optimisticConcurrency: true });
 export const Cart = mongoose.model('Cart', schema);

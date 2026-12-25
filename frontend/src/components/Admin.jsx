@@ -3,14 +3,18 @@ import { api, money } from "../api.js";
 import { Field, Feedback, Pagination, useResource } from "./Shared.jsx";
 import "./admin.css";
 import { Analytics } from "./Analytics.jsx";
+import { Visitors, VisitorOverview } from './Visitors.jsx';
 import { Shipping } from "./Shipping.jsx";
+import { WebsiteEditor } from './WebsiteEditor.jsx';
+import { ProductPhotos } from './PhotoInput.jsx';
 
-export function Admin({ notify }) {
+export function Admin({ notify, onPublish }) {
   const [tab, setTab] = useState("overview");
+  const [editorDirty, setEditorDirty] = useState(false);
   return (
     <section className="admin-shell">
       <aside className="admin-sidebar">
-        <span className="micro">TRIPLE SEVEN / STAFF</span>
+        <span className="micro">YOME / STAFF</span>
         <h1>
           CONTROL
           <br />
@@ -20,6 +24,8 @@ export function Admin({ notify }) {
           {[
             ["overview", "Dashboard"],
             ["analytics", "Analytics"],
+            ["visitors", "Visitors"],
+            ["website", "Website editor"],
             ["shipping", "Shipping"],
             ["products", "Products & stock"],
             ["orders", "Orders"],
@@ -27,7 +33,7 @@ export function Admin({ notify }) {
             <button
               key={value}
               aria-pressed={tab === value}
-              onClick={() => setTab(value)}
+              onClick={() => { if (tab !== value && editorDirty && !window.confirm('Leave the editor and discard unsaved changes?')) return; setTab(value); }}
             >
               {label}
               <span>↗</span>
@@ -40,9 +46,13 @@ export function Admin({ notify }) {
         {tab === "overview" ? (
           <Overview open={setTab} />
         ) : tab === "analytics" ? (
-          <Analytics />
+          <Analytics openVisitors={() => setTab('visitors')} />
+        ) : tab === 'visitors' ? (
+          <Visitors />
         ) : tab === "shipping" ? (
-          <Shipping />
+          <Shipping openOrders={() => setTab('orders')} />
+        ) : tab === 'website' ? (
+          <WebsiteEditor onPublish={onPublish} notify={notify} onDirty={setEditorDirty} />
         ) : (
           <Management key={tab} tab={tab} notify={notify} />
         )}
@@ -67,6 +77,7 @@ function Overview({ open }) {
       </div>
       {loading && <p role="status">Loading store totals…</p>}
       {error && <Feedback error={error} />}
+      <VisitorOverview open={() => open('visitors')} />
       {data && (
         <>
           <div className="admin-stats">
@@ -273,18 +284,20 @@ function Management({ tab, notify }) {
                   </form>
                 </details>
                 <p>
-                  {money(product.pricePiastres)} /{" "}
+                  {money(product.pricePiastres)}
+                  {product.compareAtPiastres > product.pricePiastres ? ` (was ${money(product.compareAtPiastres)})` : ""} /{" "}
                   {product.active ? "Active" : "Archived"}
                 </p>
                 <form
                   className="inline-form"
                   onSubmit={(event) => {
                     event.preventDefault();
+                    const values = new FormData(event.currentTarget);
+                    const original = values.get("compareAt");
                     write(`/admin/products/${product._id}`, {
-                      pricePiastres: Math.round(
-                        Number(new FormData(event.currentTarget).get("price")) *
-                          100,
-                      ),
+                      pricePiastres: Math.round(Number(values.get("price")) * 100),
+                      // Empty removes the original price and its saving label.
+                      compareAtPiastres: original === "" ? null : Math.round(Number(original) * 100),
                     });
                   }}
                 >
@@ -296,34 +309,18 @@ function Management({ tab, notify }) {
                     step="0.01"
                     defaultValue={product.pricePiastres / 100}
                   />
+                  <Field
+                    name="compareAt"
+                    label="Original price in EGP (optional, shows the saving)"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required={false}
+                    defaultValue={product.compareAtPiastres ? product.compareAtPiastres / 100 : ""}
+                  />
                   <button disabled={busy}>Save price</button>
                 </form>
-                <form
-                  className="inline-form"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const image = new FormData(event.currentTarget).get(
-                      "image",
-                    );
-                    write(`/admin/products/${product._id}`, {
-                      images: image
-                        .split("\n")
-                        .map((value) => value.trim())
-                        .filter(Boolean),
-                    });
-                  }}
-                >
-                  <label className="field">
-                    Photo URLs (one HTTPS link per line, up to 10)
-                    <textarea
-                      name="image"
-                      placeholder="https://…"
-                      rows={3}
-                      defaultValue={product.images.join("\n")}
-                    />
-                  </label>
-                  <button disabled={busy}>Save photos</button>
-                </form>
+                <ProductPhotos key={product.images.join('|')} images={product.images} disabled={busy} save={images => write(`/admin/products/${product._id}`, { images })} />
                 {product.variants.map((variant) => (
                   <form
                     key={`${variant.size}-${variant.color}`}
@@ -484,3 +481,5 @@ function Management({ tab, notify }) {
     </section>
   );
 }
+
+

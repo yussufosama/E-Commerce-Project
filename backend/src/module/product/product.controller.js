@@ -8,7 +8,7 @@ export function createProductController(productService) {
 
     if (!query) {
       return res.status(400).json({
-        error: 'Use page 1–10000, limit 1–48, and a valid category.',
+        error: 'Use valid pagination, category, search (up to 80 characters), sorting, stock, and price filters.',
         categories,
       });
     }

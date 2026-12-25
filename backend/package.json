@@ -8,6 +8,8 @@
     "node": ">=24"
   },
   "scripts": {
+    "local": "node --env-file-if-exists=.env scripts/local-store.js",
+    "make-admin:local": "node --env-file-if-exists=.env scripts/local-store.js --make-admin",
     "dev": "node --env-file-if-exists=.env --watch src/main.js",
     "start": "node --env-file-if-exists=.env src/main.js",
     "seed": "node --env-file-if-exists=.env scripts/seed.js",
@@ -22,6 +24,7 @@
     "express-rate-limit": "^8.7.0",
     "helmet": "^8.3.0",
     "mongoose": "^9.10.2",
-    "nodemailer": "^10.0.12"
+    "nodemailer": "^10.0.12",
+    "sharp": "^0.35.5"
   }
 }

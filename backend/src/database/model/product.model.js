@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { validImageUrl } from '../../../../shared/site-settings.js';
 
 export const categories = ['t-shirts', 'hoodies', 'pants', 'accessories'];
 export const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'ONE SIZE'];
@@ -16,8 +17,10 @@ const productSchema = new mongoose.Schema({
   category: { type: String, enum: categories, required: true },
   // Store money as integer piastres: 65000 = EGP 650.00.
   pricePiastres: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
+  // Optional "was" price. The storefront shows a saving only when it is above pricePiastres.
+  compareAtPiastres: { type: Number, default: null, min: 0, validate: value => value === null || Number.isSafeInteger(value) },
   currency: { type: String, enum: ['EGP'], default: 'EGP' },
-  images: [{ type: String, validate: value => /^https:\/\//.test(value) }],
+  images: [{ type: String, validate: validImageUrl }],
   variants: {
     type: [variantSchema],
     validate: {

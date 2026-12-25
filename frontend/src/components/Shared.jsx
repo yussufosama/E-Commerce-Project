@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
+import { brand, previewMode } from "../brand.js";
 
 export function useResource(path, revision = 0) {
   const [state, setState] = useState({ data: null, error: "", loading: true });
@@ -34,7 +35,13 @@ export function Feedback({ error, children }) {
     </p>
   );
 }
-export function Modal({ title, close, children, wide = false }) {
+export function Modal({
+  title,
+  close,
+  children,
+  wide = false,
+  drawer = false,
+}) {
   const ref = useRef(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -45,7 +52,7 @@ export function Modal({ title, close, children, wide = false }) {
     <dialog
       aria-label={title}
       ref={ref}
-      className={wide ? "modal wide" : "modal"}
+      className={`modal${wide ? " wide" : ""}${drawer ? " drawer" : ""}`}
       onCancel={(event) => {
         event.preventDefault();
         close();
@@ -55,7 +62,9 @@ export function Modal({ title, close, children, wide = false }) {
       }}
     >
       <div className="modal-header">
-        <span className="micro">TRIPLE SEVEN / {title}</span>
+        <span className="micro">
+          {brand.name} / {title}
+        </span>
         <button
           className="icon-button"
           aria-label="Close dialog"
@@ -84,19 +93,30 @@ export function Pagination({ page, pages, setPage }) {
     </div>
   );
 }
-export function ProductImage({ product, index = 0 }) {
+export function ProductImage({ product, index = 0, eager = false }) {
   const [failed, setFailed] = useState(false);
+  if (previewMode && product.conceptArt)
+    return (
+      <div
+        className={`concept-product-art art-${product.conceptArt}`}
+        role="img"
+        aria-label={`Illustrative concept image of ${product.name}`}
+      />
+    );
   return product.images?.[index] && !failed ? (
     <img
       src={product.images[index]}
-      alt={product.name}
-      loading="lazy"
+      alt={`${product.name}${product.images.length > 1 ? ` — photo ${index + 1}` : ''}`}
+      loading={eager ? "eager" : "lazy"}
+      fetchPriority={eager ? "high" : "auto"}
       onError={() => setFailed(true)}
     />
   ) : (
     <div className={`photo-placeholder ${product.category}`}>
-      <span className="micro">TRIPLE SEVEN / {product.category}</span>
-      <span className="placeholder-mark">777</span>
+      <span className="micro">
+        {brand.name} / {product.category}
+      </span>
+      <span className="placeholder-mark">{brand.initials}</span>
       <span className="micro">PRODUCT PHOTOGRAPH COMING SOON</span>
     </div>
   );

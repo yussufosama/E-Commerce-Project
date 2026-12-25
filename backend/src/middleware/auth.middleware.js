@@ -4,15 +4,20 @@ import { digest, publicUser } from '../module/user/user.service.js';
 export const sessionCookie = process.env.NODE_ENV === 'production' ? '__Host-triple_seven_session' : 'triple_seven_session';
 export const cookieOptions = { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: '/' };
 
-export async function requireAuth(req, res, next) {
+export async function authenticatedUser(req) {
   const token = req.cookies?.[sessionCookie];
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
-    return res.status(401).json({ error: 'Authentication required.' });
+    return null;
   }
   // Check expiry explicitly: MongoDB TTL deletion is not immediate.
   const session = await Session.findOne({ tokenHash: digest(token), expiresAt: { $gt: new Date() } }).populate({ path: 'user', select: '+sessionVersion' });
-  if (!session?.user || !session.user.emailVerified || session.version !== session.user.sessionVersion) return res.status(401).json({ error: 'Authentication required.' });
-  req.user = publicUser(session.user);
+  if (!session?.user || !session.user.emailVerified || session.version !== session.user.sessionVersion) return null;
+  return publicUser(session.user);
+}
+
+export async function requireAuth(req, res, next) {
+  req.user = await authenticatedUser(req);
+  if (!req.user) return res.status(401).json({ error: 'Authentication required.' });
   next();
 }
 

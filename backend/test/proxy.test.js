@@ -11,6 +11,15 @@ test('proxy configuration rejects blanket trust, hop counts and malformed addres
   assert.deepEqual(getTrustedProxies('127.0.0.1, ::1'), ['127.0.0.1', '::1']);
 });
 
+test('hop count is only accepted through the separate TRUST_PROXY_HOPS opt-in', () => {
+  assert.equal(getTrustedProxies('', '1'), 1);
+  assert.equal(getTrustedProxies(undefined, '2'), 2);
+  for (const hops of ['0', '4', 'true', '*', '1.5']) {
+    assert.throws(() => getTrustedProxies('', hops), /TRUST_PROXY_HOPS/);
+  }
+  assert.throws(() => getTrustedProxies('127.0.0.1', '1'), /not both/);
+});
+
 test('forwarded client IP is accepted only through a configured proxy', async () => {
   for (const [proxy, expected] of [['', '127.0.0.1'], ['192.0.2.1', '127.0.0.1'], ['127.0.0.1', '198.51.100.7']]) {
     const app = express();

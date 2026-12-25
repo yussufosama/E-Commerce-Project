@@ -26,7 +26,7 @@
 }
 .admin-sidebar nav button[aria-pressed="true"] {
   background: var(--cream);
-  color: #111;
+  color: var(--paper);
 }
 .admin-sidebar > a {
   font-size: 13px;
@@ -214,3 +214,25 @@
   }
 }
 .admin-heading .field{min-width:160px}.admin-heading{flex-wrap:wrap}@media(max-width:850px){.admin-shell{grid-template-columns:1fr}.admin-sidebar{border-right:0;border-bottom:1px solid var(--line)}.admin-sidebar nav{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-sidebar h1{font-size:32px}.admin-sidebar h1 br{display:none}}
+
+.visitor-overview { margin: 28px 0 34px; }
+.visitor-section-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 18px; }
+.visitor-section-heading h3 { margin: 0; }
+.visitor-section-heading > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.visitor-section-heading button { font-size: 12px; padding: 10px 12px; }
+.visitor-note { font-size: 12px; color: var(--muted); line-height: 1.7; }
+.visitor-live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #39745a; margin-right: 8px; vertical-align: middle; }
+.visitor-stats article { gap: 12px; }
+.visitor-report-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.visitor-report-grid .order-panel { min-width: 0; }
+.visitor-report-grid td:first-child { overflow-wrap: anywhere; }
+.visitor-metric-toggle button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.visitor-chart .analytics-column > div { background: #ab182d; }
+.visitor-empty { padding: 22px; border: 1px dashed var(--line); margin-bottom: 24px; }
+.visitor-empty p { font-size: 13px; margin: 10px 0 0; }
+.visitor-devices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.visitor-devices > div { display: grid; gap: 12px; padding: 16px 0; text-transform: capitalize; }
+.visitor-devices strong { font-size: 30px; }
+.visitor-devices small { color: var(--muted); font-size: 12px; }
+@media (max-width: 1000px) { .visitor-report-grid { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .visitor-section-heading { align-items: start; flex-direction: column; gap: 14px; } .visitor-devices { gap: 12px; } }

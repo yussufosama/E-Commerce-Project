@@ -36,7 +36,7 @@ try {
     uri = `mongodb://127.0.0.1:${port}/?replicaSet=tripleSevenTest`;
   }
   console.log('Running tests against isolated test databases.');
-  const run = spawn(process.execPath, ['--test', '--test-concurrency=1', 'test/products.test.js', 'test/commerce.test.js', 'test/proxy.test.js'], { stdio: 'inherit', windowsHide: true, env: { ...process.env, TEST_MONGODB_URI: uri, NODE_ENV: 'test', TRUSTED_PROXY_IPS: '' } });
+  const run = spawn(process.execPath, ['--test', '--test-concurrency=1', 'test/products.test.js', 'test/commerce.test.js', 'test/proxy.test.js', 'test/local-store.test.js', 'test/bosta.test.js'], { stdio: 'inherit', windowsHide: true, env: { ...process.env, TEST_MONGODB_URI: uri, NODE_ENV: 'test', TRUSTED_PROXY_IPS: '' } });
   process.exitCode = await new Promise((resolve, reject) => { run.once('error', reject); run.once('exit', code => resolve(code ?? 1)); });
 } catch (error) {
   console.error('Test setup failed:', error.message);

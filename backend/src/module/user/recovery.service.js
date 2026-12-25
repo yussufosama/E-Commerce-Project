@@ -24,7 +24,7 @@ export function createRecoveryService({ sendMail = sendAccountEmail, configured 
     const url = new URL(process.env.APP_ORIGIN);
     url.hash = `${reset ? 'reset-password' : 'verify-email'}=${token}`;
     try {
-      await sendMail({ to: user.email, subject: reset ? 'Reset your Triple-Seven password' : 'Verify your Triple-Seven email',
+      await sendMail({ to: user.email, subject: reset ? 'Reset your YOME password' : 'Verify your YOME email',
         text: `${reset ? 'Reset your password' : 'Verify your email'} using this single-use link: ${url.toString()}\nThis link expires in ${reset ? '15' : '60'} minutes. If you did not request this, ignore this email.` });
     } catch {
       // Preserve a generic account response; do not expose tokens, SMTP errors, or account existence.
@@ -62,3 +62,5 @@ export function createRecoveryService({ sendMail = sendAccountEmail, configured 
   }
   return { requestEmail, verifyEmail, resetPassword };
 }
+
+

@@ -17,6 +17,8 @@ before(async () => {
   await Product.create([
     { name: 'Test Tee', slug: 'test-tee', description: 'Test', category: 't-shirts', pricePiastres: 65000, variants: [{ size: 'M', color: 'Black', stock: 2 }] },
     { name: 'Hidden Tee', slug: 'hidden-tee', description: 'Test', category: 't-shirts', pricePiastres: 65000, variants: [{ size: 'M', color: 'Black', stock: 2 }], active: false },
+    { name: 'Studio [01] Hoodie', slug: 'studio-01-hoodie', description: 'Heavyweight layer', category: 'hoodies', pricePiastres: 125000, variants: [{ size: 'M', color: 'Grey', stock: 0 }] },
+    { name: 'Wide Denim', slug: 'wide-denim', description: 'Everyday trousers', category: 'pants', pricePiastres: 110000, variants: [{ size: 'M', color: 'Blue', stock: 4 }, { size: 'L', color: 'Blue', stock: 0 }] },
   ]);
   server = createApp().listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
@@ -58,6 +60,29 @@ test('invalid pagination, repeated category and operator input are rejected', as
 test('an out-of-range page returns an empty list', async () => {
   const body = await (await fetch(`${base}/api/products?page=2`)).json();
   assert.deepEqual(body.products, []);
+});
+
+test('collection search treats regex characters literally and hides inactive products', async () => {
+  const literal = await (await fetch(`${base}/api/products?q=${encodeURIComponent('[01]')}`)).json();
+  assert.deepEqual(literal.products.map(p => p.slug), ['studio-01-hoodie']);
+  const wildcard = await (await fetch(`${base}/api/products?q=${encodeURIComponent('.*')}`)).json();
+  assert.equal(wildcard.pagination.total, 0);
+  const caseInsensitive = await (await fetch(`${base}/api/products?q=test%20tee`)).json();
+  assert.deepEqual(caseInsensitive.products.map(p => p.slug), ['test-tee']);
+});
+
+test('collection filters and sorting apply before pagination and totals', async () => {
+  const ascending = await (await fetch(`${base}/api/products?stock=in&min=60000&max=120000&sort=price-asc&limit=1&page=2`)).json();
+  assert.deepEqual(ascending.products.map(p => p.slug), ['wide-denim']);
+  assert.deepEqual(ascending.pagination, { page: 2, limit: 1, total: 2, pages: 2 });
+  const soldOut = await (await fetch(`${base}/api/products?stock=out`)).json();
+  assert.deepEqual(soldOut.products.map(p => p.slug), ['studio-01-hoodie']);
+  const descending = await (await fetch(`${base}/api/products?sort=price-desc`)).json();
+  assert.deepEqual(descending.products.map(p => p.pricePiastres), [125000, 110000, 65000]);
+});
+
+test('invalid and repeated collection filters are rejected', async () => {
+  for (const query of ['q=a&q=b', 'sort=unknown', 'sort=newest&sort=oldest', 'stock=maybe', 'min=-1', 'min=1.5', 'max=1000000001', 'min=200&max=100', `q=${'a'.repeat(81)}`]) assert.equal((await fetch(`${base}/api/products?${query}`)).status, 400, query);
 });
 test('money, stock and duplicate variants are validated before saving', async () => {
   const input = { name: 'Bad', slug: 'bad', description: 'Test', category: 't-shirts', pricePiastres: -1, variants: [{ size: 'M', color: 'Black', stock: 1.5 }] };

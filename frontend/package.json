@@ -1,11 +1,13 @@
 {
-  "name": "triple-seven-storefront",
+  "name": "yome-storefront",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "vite build"
+    "preview": "vite --host 127.0.0.1 --mode preview",
+    "build": "vite build",
+    "build:preview": "vite build --mode preview"
   },
   "dependencies": {
     "@fontsource/anton": "^5.3.0",
@@ -17,3 +19,5 @@
     "prettier": "^3.9.9"
   }
 }
+
+

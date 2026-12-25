@@ -1,3 +1,15 @@
 # Local video-reference inspection tools and extracted frames
 .video-tools/
 reference-frames/
+.env*
+!.env.example
+.hostinger-package/
+yome-hostinger.zip
+yome-*-editor.png
+# Temporary online preview runtime and signed Cloudflare binary
+deploy/.preview-tools/
+output/preview-*.log
+output/online-preview-state.json
+
+# Private backups pulled from the old VPS
+backend/.vps-backup/

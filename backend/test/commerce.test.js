@@ -8,19 +8,26 @@ import { User } from '../src/database/model/user.model.js';
 import { Session } from '../src/database/model/session.model.js';
 import { Product } from '../src/database/model/product.model.js';
 import { Cart } from '../src/database/model/cart.model.js';
+import { GuestSession } from '../src/database/model/guest-session.model.js';
+import { VisitorSession, PageView } from '../src/database/model/visitor.model.js';
+import { recordVisit, visitorStats } from '../src/module/visitor/visitor.service.js';
 import { Order } from '../src/database/model/order.model.js';
+import { OrderNotificationJob } from '../src/database/model/order-notification-job.model.js';
 import { hashPassword } from '../src/module/user/password.js';
 import { digest } from '../src/module/user/user.service.js';
 import { cookieOptions } from '../src/middleware/auth.middleware.js';
 import { getServerConfig } from '../src/config/env.js';
 import { createRecoveryService } from '../src/module/user/recovery.service.js';
 import { EmailJob } from '../src/database/model/email-job.model.js';
+import { Site, Media } from '../src/database/model/site.model.js';
+import { defaultSiteSettings } from '../../shared/site-settings.js';
+import sharp from 'sharp';
 
 const dbName = `triple_seven_test_${randomUUID().replaceAll('-', '')}`;
 const password = 'A long test passphrase 777!';
 const address = { name: 'Test Customer', phone: '01012345678', governorate: 'Cairo', city: 'Cairo', street: '1 Test Street', country: 'EG' };
 let server, base, user, other, admin, product, customerCookie, otherCookie, adminCookie, passwordHash;
-const models = [User, Session, Product, Cart, Order, EmailJob];
+const models = [User, Session, GuestSession, VisitorSession, PageView, Product, Cart, Order, OrderNotificationJob, EmailJob, Site, Media];
 before(async () => {
   if (!process.env.TEST_MONGODB_URI) throw new Error('Run npm test to start the isolated replica set.');
   process.env.SHIPPING_FEE_PIASTRES = '5000';
@@ -60,6 +67,101 @@ async function request(url, { method = 'GET', body, cookie, headers = {} } = {})
   return { status: response.status, body: text ? JSON.parse(text) : null, cookie: response.headers.get('set-cookie'), headers: response.headers };
 }
 const cartItem = quantity => ({ productId: product._id.toString(), size: 'M', color: 'Black', quantity });
+
+test('website editor is admin-only and public storefront excludes saved drafts', async () => {
+  assert.equal((await request('/api/admin/site')).status, 401);
+  assert.equal((await request('/api/admin/site', { cookie: customerCookie })).status, 403);
+  const live = await request('/api/site');
+  assert.deepEqual(live.body.settings, defaultSiteSettings);
+  assert.equal(live.body.draft, undefined);
+  const draft = structuredClone(defaultSiteSettings);
+  draft.hero.caption = 'A new YOME campaign';
+  draft.sections = [...draft.sections].reverse();
+  const saved = await request('/api/admin/site/draft', { method: 'PUT', cookie: adminCookie, body: { settings: draft, revision: 0 } });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.revision, 1);
+  assert.equal((await request('/api/site')).body.settings.hero.caption, defaultSiteSettings.hero.caption);
+  // Refreshing the editor retains the draft separately from the public design.
+  assert.deepEqual((await request('/api/admin/site', { cookie: adminCookie })).body.draft, draft);
+  const published = await request('/api/admin/site/publish', { method: 'POST', cookie: adminCookie, body: { revision: 1 } });
+  assert.equal(published.status, 200);
+  assert.equal(published.body.revision, 2);
+  assert.deepEqual((await request('/api/site')).body.settings, draft);
+});
+
+test('editor rejects stale saves, invalid settings, unsafe image URLs and cross-origin writes', async () => {
+  const url = '/api/admin/site/draft';
+  await request('/api/admin/site', { cookie: adminCookie });
+  const valid = { settings: structuredClone(defaultSiteSettings), revision: 0 };
+  assert.equal((await request(url, { method: 'PUT', cookie: customerCookie, body: valid })).status, 403);
+  assert.equal((await request(url, { method: 'PUT', cookie: adminCookie, body: valid, headers: { Origin: 'https://untrusted.example' } })).status, 403);
+  for (const modify of [s => { s.hero.image = 'javascript:alert(1)'; }, s => { s.hero.image = 'https://user:secret@example.test/image.jpg'; }, s => { s.header.logo = '/media/../../.env'; }, s => { s.theme.accent = 'red;display:none'; }, s => { s.collection.columns = 99; }, s => { s.sections[0].id = s.sections[1].id; }, s => { s.sections.forEach(section => { section.visible = false; }); }, s => { s.extra = 'unknown'; }]) {
+    const settings = structuredClone(defaultSiteSettings); modify(settings);
+    assert.equal((await request(url, { method: 'PUT', cookie: adminCookie, body: { settings, revision: 0 } })).status, 400);
+  }
+  assert.equal((await request(url, { method: 'PUT', cookie: adminCookie, body: valid })).status, 200);
+  assert.equal((await request(url, { method: 'PUT', cookie: adminCookie, body: valid })).status, 409);
+  assert.equal((await request('/api/admin/site/publish', { method: 'POST', cookie: adminCookie, body: { revision: 0 } })).status, 409);
+  assert.equal((await request('/api/site')).body.publishedAt, null);
+});
+
+test('designs saved before contact and policy settings existed are completed, then validate and publish', async () => {
+  const legacy = structuredClone(defaultSiteSettings); delete legacy.contact; delete legacy.policies;
+  await Site.create({ _id: 'storefront', draft: legacy, published: legacy, revision: 3 });
+  const live = await request('/api/site');
+  assert.deepEqual(live.body.settings, defaultSiteSettings);
+  assert.equal(live.body.shippingPiastres, 5000);
+  assert.deepEqual((await request('/api/admin/site', { cookie: adminCookie })).body.draft, defaultSiteSettings);
+  const settings = structuredClone(defaultSiteSettings);
+  settings.contact = { whatsapp: '01012345678', instagram: 'yome.eg', tiktok: 'yome', facebook: '' };
+  settings.policies.sizeGuide = 'Size | Chest\nM | 60';
+  const url = '/api/admin/site/draft';
+  for (const modify of [s => { s.contact.whatsapp = 'call me'; }, s => { s.contact.whatsapp = '123'; }, s => { s.contact.instagram = 'https://untrusted.example/x'; }, s => { s.policies.returns = 'x'.repeat(2001); }, s => { delete s.contact; }]) {
+    const invalid = structuredClone(settings); modify(invalid);
+    assert.equal((await request(url, { method: 'PUT', cookie: adminCookie, body: { settings: invalid, revision: 3 } })).status, 400);
+  }
+  assert.equal((await request(url, { method: 'PUT', cookie: adminCookie, body: { settings, revision: 3 } })).status, 200);
+  assert.equal((await request('/api/admin/site/publish', { method: 'POST', cookie: adminCookie, body: { revision: 4 } })).status, 200);
+  assert.deepEqual((await request('/api/site')).body.settings, settings);
+});
+
+test('an optional original price is admin-only, public on the product and removable', async () => {
+  const url = `/api/admin/products/${product._id}`;
+  assert.equal((await request(url, { method: 'PATCH', cookie: customerCookie, body: { compareAtPiastres: 80000 } })).status, 403);
+  for (const compareAtPiastres of [-1, 1.5, '80000', 100000001]) {
+    assert.equal((await request(url, { method: 'PATCH', cookie: adminCookie, body: { compareAtPiastres } })).status, 400);
+  }
+  assert.equal((await request(url, { method: 'PATCH', cookie: adminCookie, body: { compareAtPiastres: 80000 } })).status, 200);
+  assert.equal((await request('/api/products/test-tee')).body.product.compareAtPiastres, 80000);
+  assert.equal((await request(url, { method: 'PATCH', cookie: adminCookie, body: { compareAtPiastres: null } })).status, 200);
+  assert.equal((await request('/api/products/test-tee')).body.product.compareAtPiastres, null);
+});
+
+test('PC image uploads restrict access, validate and re-encode images, and work as product photos', async () => {
+  const png = await sharp({ create: { width: 16, height: 12, channels: 4, background: '#b70017' } }).png().toBuffer();
+  const body = { data: `data:image/png;base64,${png.toString('base64')}`, name: 'test-photo.png' };
+  const url = '/api/admin/media';
+  assert.equal((await request(url, { method: 'POST', body })).status, 401);
+  assert.equal((await request(url, { method: 'POST', cookie: customerCookie, body })).status, 403);
+  assert.equal((await request(url, { method: 'POST', cookie: adminCookie, body, headers: { Origin: 'https://untrusted.example' } })).status, 403);
+  assert.equal((await request(url, { method: 'POST', cookie: adminCookie, body: { ...body, data: 'data:image/svg+xml;base64,PHN2Zz4=' } })).status, 400);
+  assert.equal((await request(url, { method: 'POST', cookie: adminCookie, body: { ...body, data: 'data:image/png;base64,bm90IGFuIGltYWdl' } })).status, 400);
+  assert.equal((await request(url, { method: 'POST', cookie: adminCookie, body: { ...body, data: `data:image/png;base64,${Buffer.alloc(5 * 1024 * 1024 + 1).toString('base64')}` } })).status, 413);
+  const uploaded = await request(url, { method: 'POST', cookie: adminCookie, body });
+  assert.equal(uploaded.status, 201);
+  assert.match(uploaded.body.url, /^\/media\/[a-f0-9-]{36}$/);
+  const response = await fetch(base + uploaded.body.url);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'image/webp');
+  assert.match(response.headers.get('cache-control'), /immutable/);
+  assert.equal((await sharp(Buffer.from(await response.arrayBuffer())).metadata()).format, 'webp');
+  const updated = await request(`/api/admin/products/${product._id}`, { method: 'PATCH', cookie: adminCookie, body: { images: [uploaded.body.url] } });
+  assert.equal(updated.status, 200);
+  assert.deepEqual(updated.body.product.images, [uploaded.body.url]);
+  const settings = structuredClone(defaultSiteSettings); settings.hero.image = uploaded.body.url;
+  assert.equal((await request('/api/admin/site/draft', { method: 'PUT', cookie: adminCookie, body: { settings, revision: 0 } })).status, 200);
+  assert.equal(await Media.countDocuments(), 1);
+});
 
 test('shipping setup is admin-only and never returns provider credentials', async () => {
   const url = '/api/admin/dashboard/shipping';
@@ -246,6 +348,7 @@ test('checkout computes total, consumes stock once and retries return the same o
   assert.equal(result.body.order.totalPiastres, 70000);
   const retry = await checkout(customerCookie, key);
   assert.equal(retry.body.order._id, result.body.order._id);
+  assert.equal(await OrderNotificationJob.countDocuments({ order: result.body.order._id }), 1);
   assert.equal((await Product.findById(product._id)).variants[0].stock, 1);
   assert.equal(await Order.countDocuments(), 1);
   assert.equal((await request('/api/cart', { cookie: customerCookie })).body.items.length, 0);
@@ -399,7 +502,7 @@ test('email request endpoints queue indistinguishable work for known and unknown
 test('storefront is served with CSP and credentials files cannot be downloaded', async () => {
   const response = await fetch(base + '/');
   const html = await response.text();
-  assert.equal(response.status, 200); assert.match(html, /Triple-Seven/);
+  assert.equal(response.status, 200); assert.match(html, /YOME/);
   const bundle = html.match(/src="(\/assets\/[^\"]+\.js)"/);
   assert.ok(bundle, 'React production bundle is present');
   assert.equal((await fetch(base + bundle[1])).status, 200);
@@ -408,4 +511,209 @@ test('storefront is served with CSP and credentials files cannot be downloaded',
   assert.match(response.headers.get('content-security-policy'), /script-src 'self'/);
   assert.equal((await fetch(base + '/.env')).status, 404);
   assert.equal((await fetch(base + '/store.js')).status, 200);
+});
+
+async function guestBrowser() {
+  const response = await request('/api/cart');
+  assert.equal(response.status, 200);
+  assert.match(response.cookie, /HttpOnly/);
+  assert.match(response.cookie, /SameSite=Strict/);
+  return response.cookie.split(';')[0];
+}
+
+test('guest can add, quote and order without creating an account; admin and notifications receive it', async () => {
+  const cookie = await guestBrowser();
+  await add(cookie);
+  assert.equal((await request('/api/orders/quote', { cookie })).body.canCheckout, true);
+  const key = randomUUID();
+  const created = await checkout(cookie, key);
+  assert.equal(created.status, 201);
+  assert.equal(created.body.order.user, undefined);
+  assert.equal(created.body.order.guest, undefined);
+  assert.equal(created.body.order.totalPiastres, 70000);
+  assert.equal(await User.countDocuments(), 3);
+  assert.equal((await request('/api/cart', { cookie })).body.items.length, 0);
+  assert.equal((await checkout(cookie, key)).body.order._id, created.body.order._id);
+  assert.equal(await Order.countDocuments(), 1);
+  assert.equal(await OrderNotificationJob.countDocuments(), 1);
+  const adminView = await request('/api/admin/orders/' + created.body.order._id, { cookie: adminCookie });
+  assert.equal(adminView.status, 200);
+  assert.equal(adminView.body.order.address.phone, address.phone);
+  assert.equal((await Product.findById(product._id)).variants[0].stock, 1);
+});
+
+test('guest orders and bags are private to the browser; guest cookies grant no account or admin access', async () => {
+  const cookie = await guestBrowser(), stranger = await guestBrowser();
+  await add(cookie);
+  assert.equal((await request('/api/cart', { cookie: stranger })).body.items.length, 0);
+  const id = (await checkout(cookie)).body.order._id;
+  assert.equal((await request('/api/orders/' + id, { cookie })).status, 200);
+  for (const otherCookie of [stranger, customerCookie, 'yome_guest=forged']) {
+    assert.equal((await request('/api/orders/' + id, { cookie: otherCookie })).status, 404);
+    assert.equal((await request('/api/orders/' + id + '/cancel', { method: 'POST', cookie: otherCookie, body: {} })).status, 404);
+  }
+  assert.equal((await request('/api/orders', { cookie: stranger })).body.orders.length, 0);
+  assert.equal((await request('/api/users/me', { cookie })).status, 401);
+  assert.equal((await request('/api/admin/orders', { cookie })).status, 401);
+  assert.equal((await request('/api/admin/products', { cookie })).status, 401);
+  const own = await request('/api/orders/' + id + '/cancel', { method: 'POST', cookie, body: {} });
+  assert.equal(own.status, 200);
+  assert.equal((await Product.findById(product._id)).variants[0].stock, 2);
+});
+
+test('different guests can reuse an idempotency key without seeing each other’s orders', async () => {
+  const first = await guestBrowser(), second = await guestBrowser(), key = randomUUID();
+  await add(first); await add(second);
+  const a = await checkout(first, key), b = await checkout(second, key);
+  assert.equal(a.status, 201); assert.equal(b.status, 201);
+  assert.notEqual(a.body.order._id, b.body.order._id);
+  assert.equal(await Order.countDocuments(), 2);
+});
+
+test('guest price/total tampering rolls back stock and keeps the bag; changed retry bodies are rejected', async () => {
+  const cookie = await guestBrowser();
+  await add(cookie);
+  assert.equal((await checkout(cookie, randomUUID(), 1)).status, 409);
+  assert.equal((await Product.findById(product._id)).variants[0].stock, 2);
+  assert.equal((await request('/api/cart', { cookie })).body.items.length, 1);
+  const key = randomUUID();
+  assert.equal((await checkout(cookie, key)).status, 201);
+  assert.equal((await checkout(cookie, key, 1)).status, 409);
+  assert.equal(await Order.countDocuments(), 1);
+});
+
+test('two guest buyers cannot purchase the same last unit', async () => {
+  await Product.updateOne({ _id: product._id }, { $set: { 'variants.0.stock': 1 } });
+  const first = await guestBrowser(), second = await guestBrowser();
+  await add(first); await add(second);
+  const results = await Promise.all([checkout(first), checkout(second)]);
+  assert.deepEqual(results.map(result => result.status).sort(), [201, 409]);
+  assert.equal(await Order.countDocuments(), 1);
+  assert.equal((await Product.findById(product._id)).variants[0].stock, 0);
+});
+
+test('guest cookies expire explicitly and cross-origin guest writes remain blocked', async () => {
+  const cookie = await guestBrowser();
+  await add(cookie);
+  assert.equal((await request('/api/cart/items', { method: 'PUT', cookie, body: cartItem(1), headers: { Origin: 'https://evil.test' } })).status, 403);
+  await GuestSession.updateMany({}, { expiresAt: new Date(0) });
+  const response = await request('/api/cart', { cookie });
+  assert.equal(response.body.items.length, 0);
+  assert.notEqual(response.cookie.split(';')[0], cookie);
+});
+
+test('optional sign-in combines guest and account bags once and retains guest order access', async () => {
+  const guest = await guestBrowser();
+  await add(guest);
+  const id = (await checkout(guest)).body.order._id;
+  await add(guest);
+  const combinedCookie = customerCookie + '; ' + guest;
+  const combined = await request('/api/cart', { cookie: combinedCookie });
+  assert.equal(combined.body.items.length, 1);
+  assert.match(combined.body.notice, /combined/);
+  assert.equal((await request('/api/cart', { cookie: combinedCookie })).body.items[0].quantity, 1);
+  assert.equal((await request('/api/cart', { cookie: guest })).body.items.length, 0);
+  assert.equal((await request('/api/orders/' + id, { cookie: combinedCookie })).status, 200);
+});
+
+test('checkout accepts a spaced Arabic-digit Egyptian mobile number', async () => {
+  const cookie = await guestBrowser();
+  await add(cookie);
+  const body = checkoutBody(); body.address = { ...address, phone: '٠١٠ ١٢٣٤ ٥٦٧٨' };
+  const response = await request('/api/orders', { method: 'POST', cookie, body, headers: { 'Idempotency-Key': randomUUID() } });
+  assert.equal(response.status, 201);
+  assert.equal(response.body.order.address.phone, '01012345678');
+});
+
+const visitorEvent = (overrides = {}) => ({ kind: 'pageview', visitorId: randomBytes(16).toString('hex'), sessionId: randomBytes(16).toString('hex'), eventId: randomBytes(16).toString('hex'), page: '/products/test-tee', source: 'google.com', device: 'mobile', ...overrides });
+
+test('visitor recording is anonymous and reports are admin-only, with no raw identity or contact fields stored', async () => {
+  const event = visitorEvent();
+  assert.equal((await request('/api/visits', { method: 'POST', body: event })).status, 204);
+  assert.equal((await request('/api/admin/dashboard/visitors')).status, 401);
+  assert.equal((await request('/api/admin/dashboard/visitors', { cookie: customerCookie })).status, 403);
+  const stats = await request('/api/admin/dashboard/visitors?days=7', { cookie: adminCookie });
+  assert.equal(stats.status, 200);
+  assert.deepEqual(stats.body.current, { visitors: 1, visits: 1, pageViews: 1 });
+  assert.equal(stats.body.activeNow, 1);
+  assert.deepEqual(stats.body.sources, [{ source: 'google.com', visits: 1 }]);
+  const stored = JSON.stringify([await VisitorSession.findOne().lean(), await PageView.findOne().lean()]);
+  for (const privateValue of [event.visitorId, event.sessionId, event.eventId, user.email, address.phone]) assert.equal(stored.includes(privateValue), false);
+  const keys = Object.keys(await VisitorSession.findOne().lean());
+  for (const forbidden of ['ip', 'user', 'userAgent', 'email', 'phone']) assert.equal(keys.includes(forbidden), false);
+});
+
+test('visitor event retries and concurrent first page views do not duplicate visits', async () => {
+  const event = visitorEvent();
+  const results = await Promise.all(Array.from({ length: 4 }, () => request('/api/visits', { method: 'POST', body: event })));
+  assert.ok(results.every(result => result.status === 204));
+  assert.equal(await PageView.countDocuments(), 1);
+  assert.equal(await VisitorSession.countDocuments(), 1);
+  const context = visitorEvent();
+  const distinct = await Promise.all(['/collection', '/checkout'].map(page => request('/api/visits', { method: 'POST', body: { ...context, page, eventId: randomBytes(16).toString('hex') } })));
+  assert.ok(distinct.every(result => result.status === 204));
+  assert.equal(await VisitorSession.countDocuments(), 2);
+  assert.equal(await PageView.countDocuments(), 3);
+});
+
+test('visitor heartbeats change active counts without adding page views or creating visits', async () => {
+  const now = new Date(), stale = new Date(now.getTime() - 10 * 60000), event = visitorEvent();
+  await recordVisit(event, stale);
+  assert.equal((await visitorStats(7, now)).activeNow, 0);
+  await recordVisit({ kind: 'heartbeat', visitorId: event.visitorId, sessionId: event.sessionId }, now);
+  assert.equal((await visitorStats(7, now)).activeNow, 1);
+  await recordVisit({ kind: 'heartbeat', visitorId: randomBytes(16).toString('hex'), sessionId: randomBytes(16).toString('hex') }, now);
+  assert.equal(await PageView.countDocuments(), 1);
+  assert.equal(await VisitorSession.countDocuments(), 1);
+});
+
+test('visitor stats distinguish daily browsers, visits, pages and previous periods, and fill empty days', async () => {
+  const now = new Date(), browser = randomBytes(16).toString('hex');
+  const first = visitorEvent({ visitorId: browser, page: '/collection', source: 'direct', device: 'desktop' });
+  await recordVisit(first, now);
+  await recordVisit({ ...first, page: '/checkout', eventId: randomBytes(16).toString('hex') }, now);
+  await recordVisit(visitorEvent({ visitorId: browser }), now);
+  await recordVisit(visitorEvent({ visitorId: browser }), new Date(now.getTime() - 86400000));
+  await recordVisit(visitorEvent(), new Date(now.getTime() - 9 * 86400000));
+  const report = await visitorStats(7, now);
+  assert.deepEqual(report.current, { visitors: 2, visits: 3, pageViews: 4 });
+  assert.deepEqual(report.previous, { visitors: 1, visits: 1, pageViews: 1 });
+  assert.deepEqual(report.today, { visitors: 1, visits: 2, pageViews: 3 });
+  assert.equal(report.daily.length, 7);
+  assert.equal(report.daily.filter(day => day.pageViews === 0).length, 5);
+  assert.equal(report.pages.reduce((sum, page) => sum + page.views, 0), 4);
+  assert.equal(report.devices.reduce((sum, device) => sum + device.visits, 0), 3);
+});
+
+test('visitor collection respects browser privacy headers and excludes staff and known bots', async () => {
+  for (const options of [{ headers: { DNT: '1' } }, { headers: { 'Sec-GPC': '1' } }, { headers: { 'User-Agent': 'Googlebot/2.1' } }, { cookie: adminCookie }]) {
+    assert.equal((await request('/api/visits', { method: 'POST', body: visitorEvent(), ...options })).status, 204);
+  }
+  assert.equal(await PageView.countDocuments(), 0);
+  assert.equal(await VisitorSession.countDocuments(), 0);
+});
+
+test('visitor collection rejects private URLs, raw referrers, personal fields and cross-origin writes', async () => {
+  const event = visitorEvent();
+  for (const page of ['/admin', '/orders/123', '/?email=customer@example.test', '/products/test-tee?token=secret', '/reset-password=secret', 'https://yome-eg.com/']) {
+    assert.equal((await request('/api/visits', { method: 'POST', body: { ...event, page } })).status, 400);
+  }
+  for (const change of [{ source: 'https://google.com/?q=private' }, { source: '127.0.0.1' }, { email: user.email }, { user: admin._id }, { visitorId: { $ne: null } }]) {
+    assert.equal((await request('/api/visits', { method: 'POST', body: { ...event, ...change } })).status, 400);
+  }
+  assert.equal((await request('/api/visits', { method: 'POST', body: event, headers: { Origin: 'https://evil.test' } })).status, 403);
+  assert.equal(await PageView.countDocuments(), 0);
+});
+
+test('visitor report validates ranges and anonymous data has TTL indexes', async () => {
+  for (const query of ['days=365', 'days=7&days=30', 'days[$gt]=1', 'email=customer@example.test']) {
+    assert.equal((await request('/api/admin/dashboard/visitors?' + query, { cookie: adminCookie })).status, 400);
+  }
+  const empty = await request('/api/admin/dashboard/visitors?days=90', { cookie: adminCookie });
+  assert.equal(empty.body.daily.length, 90);
+  assert.deepEqual(empty.body.current, { visitors: 0, visits: 0, pageViews: 0 });
+  for (const model of [VisitorSession, PageView]) {
+    const indexes = await model.collection.indexes();
+    assert.equal(indexes.find(index => index.key.expiresAt === 1).expireAfterSeconds, 0);
+  }
 });

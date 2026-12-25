@@ -1,0 +1,42 @@
+# Render free hosting for YOME (storefront + API in one Node service).
+# Secrets are entered by the owner in the Render dashboard, never committed.
+services:
+  - type: web
+    name: yome
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --prefix frontend && npm ci --prefix backend --omit=dev && npm --prefix frontend run build
+    startCommand: node backend/src/main.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: NODE_VERSION
+        value: "24"
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: MONGODB_URI
+        sync: false
+      - key: APP_ORIGIN
+        value: https://yome-club.com
+      - key: SHIPPING_FEE_PIASTRES
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: ORDER_NOTIFICATION_EMAIL
+        sync: false
+      - key: BOSTA_API_KEY
+        sync: false
+      - key: BOSTA_PICKUP_LOCATION_ID
+        sync: false

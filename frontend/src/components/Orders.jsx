@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { api, money } from "../api.js";
 import { useResource, Feedback, Pagination } from "./Shared.jsx";
-export function Orders({ notify }) {
+export function Orders({ notify, guest = false }) {
   const [page, setPage] = useState(1),
     [revision, setRevision] = useState(0),
     [busy, setBusy] = useState(false),
@@ -27,8 +27,9 @@ export function Orders({ notify }) {
   }
   return (
     <section className="section-pad page-section">
-      <span className="micro">YOUR HISTORY / TRIPLE SEVEN</span>
+      <span className="micro">YOUR HISTORY / YOME</span>
       <h1>YOUR ORDERS.</h1>
+      {guest && <p className="muted">Guest orders placed in this browser appear here. Keep your order number for reference.</p>}
       {loading && <p>Loading orders…</p>}
       {(error || loadError) && <Feedback error={error || loadError} />}{" "}
       {loadError && (
@@ -74,3 +75,25 @@ export function Orders({ notify }) {
     </section>
   );
 }
+
+export function OrderConfirmation({ id, guest, goShop, goOrders }) {
+  const { data, error, loading } = useResource('/orders/' + encodeURIComponent(id));
+  if (loading) return <p className="empty" role="status">Finding your order…</p>;
+  if (error) return <section className="empty"><h1>Order unavailable.</h1><Feedback error={error} /><p>For a guest order, use the same browser you checked out with.</p><button onClick={goOrders}>View my orders</button></section>;
+  const { order } = data;
+  return <section className="order-confirmation section-pad page-section">
+    <div className="confirmation-mark" aria-hidden="true">✓</div>
+    <span className="micro">YOME / THANK YOU FOR YOUR ORDER</span>
+    <h1>{order.status === 'cancelled' ? 'Order cancelled.' : 'Order received.'}</h1>
+    <p className="confirmation-reference">Order #{order._id.slice(-8).toUpperCase()}</p>
+    <p>{order.status === 'pending' ? 'We’ve received your order and delivery details. You’ll pay when it arrives.' : `Current status: ${order.status}.`}</p>
+    <div className="confirmation-card">
+      <div><h2>Your pieces</h2>{order.items.map((item, index) => <div className="total-row" key={index}><span>{item.name}<small>{item.size} / {item.color} × {item.quantity}</small></span><span>{money(item.pricePiastres * item.quantity)}</span></div>)}<div className="total-row"><span>Delivery</span><span>{money(order.shippingPiastres)}</span></div><div className="total-row grand"><strong>Pay on delivery</strong><strong>{money(order.totalPiastres)}</strong></div></div>
+      <div><h2>Delivering to</h2><p>{order.address.name}<br />{order.address.phone}<br />{order.address.street}<br />{order.address.city}, {order.address.governorate}</p></div>
+    </div>
+    {guest && <p className="muted">Keep your order number. You can view this guest order in this browser without an account.</p>}
+    <div className="confirmation-actions"><button className="checkout-place" onClick={goOrders}>View my order</button><button onClick={goShop}>Continue shopping →</button></div>
+  </section>;
+}
+
+

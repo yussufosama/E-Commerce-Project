@@ -1,0 +1,58 @@
+/* Contact links, store policies, size guide and price savings. */
+.footer-help { display: flex; flex-wrap: wrap; gap: 12px 28px; padding: 24px 0 0; font-size: 13px; }
+.footer-help a { text-decoration: underline; text-underline-offset: 4px; }
+.footer-help a:hover { color: var(--accent); }
+
+.delivery-note { display: flex; align-items: center; justify-content: center; gap: 9px; margin: 14px 0 0; font-size: 13px; line-height: 1.5; }
+.delivery-note svg { flex-shrink: 0; }
+.ask-whatsapp { margin: 10px 0 0; font-size: 13px; text-align: center; color: var(--muted); }
+.ask-whatsapp a { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+
+.size-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.size-guide-link { border: 0; padding: 0; font-size: 12px; text-decoration: underline; text-underline-offset: 4px; }
+.size-guide-link:hover:not(:disabled) { background: none; color: var(--accent); }
+
+.policy-text p { font-size: 14px; line-height: 1.7; margin: 0 0 12px; color: var(--muted); overflow-wrap: anywhere; }
+.product-information .policy-text p { margin-bottom: 12px; }
+.product-information .policy-text { margin-bottom: 22px; }
+.policy-table-wrap { overflow-x: auto; margin: 0 0 16px; }
+.policy-text table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.policy-text th, .policy-text td { padding: 10px 12px; border: 1px solid var(--line); text-align: center; white-space: nowrap; }
+.policy-text thead th { font-weight: 600; background: var(--editor-panel, #dcdcd8); }
+.policy-text tbody th { font-weight: 600; }
+
+.price-was { color: var(--muted); }
+.price-now { color: var(--accent); }
+.detail-copy .price { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.saving-badge { display: inline-block; padding: 4px 8px; font-size: 11px; letter-spacing: .4px; color: #fff; background: var(--accent); vertical-align: middle; }
+.storefront .spec.spec-saving { color: #fff; background: var(--accent); }
+
+.more-products { padding: 50px clamp(20px, 3.5vw, 72px) 0; }
+.more-products h2 { font-size: 22px; font-weight: 400; margin: 0 0 22px; }
+.more-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.more-card { display: block; border: 0; padding: 0; text-align: center; }
+.more-card:hover:not(:disabled) { background: none; }
+.more-photo { position: relative; display: block; aspect-ratio: 4/5; overflow: hidden; background: var(--editor-panel, #dcdcd8); }
+.more-photo img, .more-photo .photo-placeholder, .more-photo .concept-product-art { width: 100%; height: 100%; object-fit: cover; }
+.more-photo .spec { position: absolute; }
+.more-name { display: block; margin: 12px 4px 4px; font-size: 11px; text-transform: uppercase; line-height: 1.6; }
+.more-card:hover .more-name { text-decoration: underline; text-underline-offset: 3px; }
+.more-price { display: block; font-size: 11px; }
+
+.help-page h1:focus { outline: none; }
+.help-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 60px; max-width: 1100px; margin: 30px 0 40px; }
+.help-grid article { padding: 26px 0; border-top: 1px solid var(--line); min-width: 0; }
+.help-grid h2 { font-size: 20px; font-weight: 400; margin: 0 0 14px; }
+.help-grid article > p { font-size: 14px; line-height: 1.7; color: var(--muted); margin: 0 0 12px; }
+.help-facts { margin: 0 0 14px; padding-inline-start: 18px; font-size: 14px; line-height: 1.8; }
+.help-contact { display: flex; flex-wrap: wrap; gap: 10px 24px; font-size: 14px; }
+.help-contact a { text-decoration: underline; text-underline-offset: 4px; }
+
+.editor-help { font-size: 12px; line-height: 1.5; color: var(--muted, #666); margin: 0 0 14px; }
+
+@media (max-width: 900px) {
+  .more-products { padding: 36px 20px 0; }
+  .more-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .help-grid { grid-template-columns: 1fr; }
+  .footer-help { gap: 14px 22px; }
+}

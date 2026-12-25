@@ -1,8 +1,27 @@
-# Triple-Seven backend
+# YOME backend
 
 Node.js 24, Express 5 and MongoDB/Mongoose API for an Egyptian streetwear store. Includes customer authentication, admin products and inventory, carts, and transactional cash-on-delivery orders. A responsive storefront and admin interface are included at the server root URL.
 
+Cart and order routes also support guest checkout. An anonymous visitor receives
+an HttpOnly guest cookie; an expiring `GuestSession` stores its hashed token and
+bag. Guest orders create no account and remain private to that browser. Accounts
+are optional for checkout; `/api/users/me` and all admin routes still require a
+verified account. Delivery quotes, stock transactions, duplicate prevention,
+owner email notifications and Bosta fulfilment apply to guest orders as well.
+
+Visitor analytics are first-party and anonymous. `POST /api/visits` accepts only
+validated public page views or activity heartbeats; it stores no customer or IP
+fields. The admin-only `/api/admin/dashboard/visitors?days=7|30|90` report shows
+daily estimated browsers, visits, page views, recent activity, domains and devices.
+Staff/bot/privacy-opt-out traffic is excluded. Analytics records have TTL indexes.
+
 ## Run
+
+For the local PC store, run `npm run local` from the repository root. This launches a persistent, loopback-only MongoDB replica set on port 27018 and the web server on port 5000. Existing local records are copied once without altering the source database. Account verification and password changes require this transaction-capable database. Data and logs stay in the ignored `.local-mongo/` folder. Set `MONGOD_BINARY` if MongoDB is installed in a nonstandard location.
+
+To promote an account after email verification, use `npm run make-admin:local -- your-email@example.com` from this backend folder. Stop the local store with Ctrl+C; restart with the same local command.
+
+For the separately configured database in `.env`:
 
 From the project root or backend folder:
 
@@ -29,6 +48,10 @@ Shipping is a single configurable fee for Egypt. There is no invented live shipp
 Atlas supports the transactions used for orders and password changes. A standalone local MongoDB cannot run these operations; use Atlas or a local replica set.
 
 ## Structure
+
+The website editor uses `Site` (separate draft/published settings and optimistic revision checks) and `Media` (public image bytes). Admin-only routes are `GET /api/admin/site`, `PUT /api/admin/site/draft`, `POST /api/admin/site/publish` and `POST /api/admin/media`. Public `GET /api/site` returns only the published design; `GET /media/:id` serves the uploaded image.
+
+Upload requests accept JSON data URLs up to 5 MB of decoded JPG/PNG/WebP image data, behind the same admin session and origin checks as other writes. Sharp validates and re-encodes still images as WebP, removes original metadata and limits resolution/pixels. SVG and invalid files are rejected. The larger JSON parser is confined to the authenticated upload endpoint; ordinary requests keep their 20 KB limit. Settings allow typed text, colours, enums and image URLs; arbitrary HTML/CSS/scripts cannot be installed through the editor. Photos and settings persist in MongoDB, including across deployments that keep the same database.
 
 ```text
 src/
@@ -76,7 +99,7 @@ Passwords require at least 15 characters and at most 256 UTF-8 bytes. Do not reu
 | Method | Endpoint | Access / purpose |
 | --- | --- | --- |
 | GET | /api/health | Public, database readiness |
-| GET | /api/products | Public active catalog; page, limit, optional category |
+| GET | /api/products | Public active catalog; page, limit, category, q, sort, stock, min, max |
 | GET | /api/products/:slug | Public active product |
 | POST | /api/users/register | name, email, password |
 | POST | /api/users/login | email, password; sets session cookie |
@@ -102,6 +125,8 @@ Passwords require at least 15 characters and at most 256 UTF-8 bytes. Do not reu
 | PATCH | /api/admin/orders/:id/status | Set next allowed fulfillment status |
 
 Pagination defaults: page 1, limit 12; max limit 48. Categories: t-shirts, hoodies, pants, accessories. Prices use integer piastres: 65000 means EGP 650.
+
+Catalog search `q` matches literal text in product names/descriptions. `sort` accepts newest, oldest, price-asc, price-desc, name-asc and name-desc. `stock` accepts in or out. `min` and `max` are integer piastres. Filters are applied before counting and pagination. The inherited `X-Requested-With: TripleSeven` request marker remains an internal API convention.
 
 Product creation requires name, slug, description, category, pricePiastres and variants. Each variant has size, color and stock. Optional images are HTTPS URLs (max ten), not uploaded files. Variant size/color identities remain fixed after creation so cancellations can safely restore stock; use the inventory endpoint for stock changes and create another product for a changed variant lineup.
 
@@ -193,7 +218,7 @@ Additional email endpoints (same JSON + X-Requested-With security headers):
 | POST | /api/users/forgot-password | email |
 | POST | /api/users/reset-password | token, newPassword |
 
-Set SMTP_HOST, SMTP_PORT (587 with STARTTLS or 465 with implicit TLS), SMTP_USER, SMTP_PASSWORD, MAIL_FROM and APP_ORIGIN in private environment configuration. No email is sent until configured. TLS certificate checks stay enabled. APP_ORIGIN is used for links instead of request Host headers. Links keep tokens in the URL fragment so they do not appear in HTTP access logs; the page removes the fragment before submitting the token.
+Set SMTP_HOST, SMTP_PORT (587 with STARTTLS or 465 with implicit TLS), SMTP_USER, SMTP_PASSWORD, MAIL_FROM and APP_ORIGIN in private environment configuration. Set ORDER_NOTIFICATION_EMAIL to the store owner's inbox; no order emails are sent when it is empty. New orders create a durable email job in the same database transaction, and the worker retries delivery before marking a job failed. These notices include the customer's contact and delivery details. Email requires working SMTP credentials; TLS certificate checks stay enabled. APP_ORIGIN is used for links instead of request Host headers. Links keep tokens in the URL fragment so they do not appear in HTTP access logs; the page removes the fragment before submitting the token.
 
 The persisted queue separates HTTP response timing from account lookup and SMTP delivery. Jobs expire after a day and try at most three times. A process restart does not lose queued requests. Only configure a transactional sender you control. Tests capture mail in memory and send no actual emails.
 
