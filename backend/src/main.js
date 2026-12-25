@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { createApp } from './app.js';
-import { connectDatabase } from './database/connection.js';
+import { connectDatabase, databaseUri } from './database/connection.js';
 import { databaseErrorHint } from './database/connection-hint.js';
 import { getServerConfig } from './config/env.js';
 import { User } from './database/model/user.model.js';
@@ -42,7 +42,7 @@ try {
     process.exitCode = 1;
   });
 } catch (error) {
-  console.error(error.name === 'Error' ? error.message : databaseErrorHint(error, process.env.MONGODB_URI));
+  console.error(error.name === 'Error' ? error.message : databaseErrorHint(error, databaseUri()));
   await mongoose.disconnect();
   process.exitCode = 1;
 }
